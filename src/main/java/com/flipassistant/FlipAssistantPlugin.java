@@ -11,6 +11,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.events.ItemContainerChanged;
 
 @Slf4j
 @PluginDescriptor(
@@ -43,6 +44,16 @@ public class FlipAssistantPlugin extends Plugin
 		{
 			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "Example says " + config.greeting(), null);
 		}
+	}
+
+	@Subscribe
+	public void onItemContainerChanged(ItemContainerChanged event){
+		if (event.getContainerId() != 93){
+			return;
+		}
+
+		int gp = event.getItemContainer().count(995);
+		log.debug("Current GP: {}", gp);
 	}
 
 	@Provides
