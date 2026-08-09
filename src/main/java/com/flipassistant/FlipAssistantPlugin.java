@@ -3,7 +3,6 @@ package com.flipassistant;
 import com.google.inject.Provides;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.events.GameStateChanged;
@@ -11,7 +10,11 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
-import net.runelite.client.events.ItemContainerChanged;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.util.ImageUtil;
+import net.runelite.api.events.ItemContainerChanged;
+import java.awt.image.BufferedImage;
 
 @Slf4j
 @PluginDescriptor(
@@ -25,16 +28,38 @@ public class FlipAssistantPlugin extends Plugin
 	@Inject
 	private FlipAssistantConfig config;
 
+	@Inject
+	private ClientToolbar clientToolbar;
+
+	private FlipAssistantPanel panel;
+	private NavigationButton navButton;
+
 	@Override
 	protected void startUp() throws Exception
 	{
 		log.debug("Flip Assistant started!");
+
+		panel = new FlipAssistantPanel();
+
+		final BufferedImage icon = ImageUtil.loadImageResource(getClass(), "icon.png");
+
+		navButton = NavigationButton.builder()
+				.tooltip("Flip Assistant")
+				.icon(icon)
+				.priority(5)
+				.panel(panel)
+				.build();
+
+		clientToolbar.addNavigation(navButton);
 	}
 
 	@Override
 	protected void shutDown() throws Exception
 	{
 		log.debug("Flip Assistant stopped!");
+		clientToolbar.removeNavigation(navButton);
+		panel = null;
+		navButton = null;
 	}
 
 	@Subscribe
@@ -42,18 +67,35 @@ public class FlipAssistantPlugin extends Plugin
 	{
 		if (gameStateChanged.getGameState() == GameState.LOGGED_IN)
 		{
-			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "Example says " + config.greeting(), null);
+			panel.setActionText("<html><center>Reading your account...<br>Please wait.</center></html>");
+		}
+		else if (gameStateChanged.getGameState() == GameState.LOGIN_SCREEN)
+		{
+			panel.setActionText("<html><center>Log in to the game<br>to get a flip suggestion</center></html>");
 		}
 	}
 
 	@Subscribe
-	public void onItemContainerChanged(ItemContainerChanged event){
-		if (event.getContainerId() != 93){
+	public void onItemContainerChanged(ItemContainerChanged event)
+	{
+		if (event.getContainerId() != 93)
+		{
 			return;
 		}
 
 		int gp = event.getItemContainer().count(995);
 		log.debug("Current GP: {}", gp);
+
+		if (gp > 0)
+		{
+			panel.setActionText(
+					String.format("<html><center>Capital: <b>%,d gp</b><br>Fetching suggestions...</center></html>", gp)
+			);
+		}
+		else
+		{
+			panel.setActionText("<html><center>Put coins in your inventory<br>to get a suggestion</center></html>");
+		}
 	}
 
 	@Provides
