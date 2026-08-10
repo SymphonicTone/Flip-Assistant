@@ -17,6 +17,7 @@ import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.util.ImageUtil;
+import net.runelite.client.game.ItemManager;
 import java.awt.image.BufferedImage;
 
 @Slf4j
@@ -33,6 +34,9 @@ public class FlipAssistantPlugin extends Plugin
 
 	@Inject
 	private ClientToolbar clientToolbar;
+
+	@Inject
+	private ItemManager itemManager;
 
 	private FlipAssistantPanel panel;
 	private NavigationButton navButton;
@@ -112,17 +116,63 @@ public class FlipAssistantPlugin extends Plugin
 		GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
 
 		int emptySlots = 0;
-		for (GrandExchangeOffer offer : offers) {
+		StringBuilder actionText = new StringBuilder("<html><center>");
+		boolean foundActionable = false;
+
+		for(int i = 0; i < offers.length; i++){
+			GrandExchangeOffer offer = offers[i];
+
 			if (offer.getState() == GrandExchangeOfferState.EMPTY){
 				emptySlots++;
+				continue;
+			}
+
+			String itemName = itemManager.getItemComposition(offer.getItemId()).getName();
+			int qtyDone = offer.getQuantitySold();
+			int qtyTotal = offer.getTotalQuantity();
+			int price = offer.getPrice();
+
+			log.debug(
+					"Slot {}: {} | {} | {}/{} @ {} gp",
+					i, itemName, offer.getState(), qtyDone, qtyTotal, price
+			);
+
+			if (!foundActionable) {
+				String actionLine = describeSlotAction(offer.getState(), itemName, qtyDone,qtyTotal);
+				if (actionLine != null){
+					actionText.append(actionLine);
+					foundActionable = true;
+				}
 			}
 		}
 
 		int occupiedSlots = offers.length - emptySlots;
 		log.debug("GE slots: {} occupied, {} empty", occupiedSlots, emptySlots);
 
-		panel.setActionText(
-				String.format("<html><center>GE Slots: <b>%d/%d</b> in use</center></html>", occupiedSlots, offers.length)
-		);
+		if (!foundActionable){
+			actionText.append(String.format("GE Slots: <b>%d/%d</b> in use", occupiedSlots, offers.length));
+		}
+
+		actionText.append("</center></html>");
+		panel.setActionText(actionText.toString());
 	}
+
+	private String describeSlotAction(GrandExchangeOfferState state, String itemName, int qtyDone, int qtyTotal){
+		switch (state){
+			case BOUGHT:
+			return String.format("<b>Collect</b><br>%s (bought)", itemName);
+			case SOLD:
+				return String.format("<b>Collect</b><br>%s (sold)", itemName);
+			case BUYING:
+				return String.format("Buying %s<br>%d/%d filled", itemName, qtyDone, qtyTotal);
+			case SELLING:
+				return String.format("Selling %s<br>%d/%d filled", itemName, qtyDone, qtyTotal);
+			case CANCELLED_BUY:
+				return String.format("<b>Collect</b><br>%s (buy cancelled)", itemName);
+			case CANCELLED_SELL:
+				return String.format("<b>Collect</b><br>%s (sell cancelled)", itemName);
+			default:
+				return null;
+		}
+	};
 }
